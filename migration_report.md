@@ -1,0 +1,298 @@
+# ChemoThon legacy data migration report
+
+Source files considered in `data/`: **155**
+
+## Regimens created, by domain
+- **BRS**: 30 regimens
+- **CRC**: 18 regimens
+- **GIT**: 20 regimens
+- **GYN**: 12 regimens
+- **HAN**: 7 regimens
+- **HEM**: 21 regimens
+- **LNG**: 12 regimens
+- **SNE**: 13 regimens
+- **URG**: 20 regimens
+- **IMM**: 26 regimens
+- **UNK**: 6 regimens
+
+Total regimens: **185** (11 marked status=incomplete)
+
+**Every migrated regimen defaults to `status=needs_verification`** regardless of how well-cited the source file was — this migration does not itself assert clinical review; that determination is Filip's to make via `POST /regimens/{id}/review` once he's confirmed the migration preserved the content correctly.
+
+## Excluded files (not migrated)
+- `DHAP.json` — Dead/unused data file — the live app's DHAP() function (ChemoThonHem.py) is fully hardcoded and never reads this JSON. This file is also incomplete relative to that live logic (missing cisplatin entirely, and duplicates the ARA-C entry twice) — looks like an abandoned earlier draft. The hand-seeded 'dhap' regimen below reflects the actual live behaviour instead; this stale file is not migrated.
+- `adc_bv.json` — Unfinished ADC template (null doses, 'TEMPLATE-nevyplnené', TODO citation) — excluded per explicit decision; needs real content before migration.
+- `adc_datdxd.json` — Unfinished ADC template — excluded per explicit decision; needs real content before migration.
+- `adc_ev.json` — Unfinished ADC template — excluded per explicit decision; needs real content before migration.
+- `adc_patdxd.json` — Unfinished ADC template — excluded per explicit decision; needs real content before migration.
+- `adc_sacgov.json` — Unfinished ADC template — excluded per explicit decision; needs real content before migration.
+- `adc_tdxd.json` — Unfinished ADC template — excluded per explicit decision; needs real content before migration.
+- `json` — Stray extensionless file — accidental editor-save artifact, not referenced by any module.
+- `null.json` — Blank template skeleton (empty Name/Dosage/Inst) — not real clinical content.
+- `chemotherapyBRSENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+- `chemotherapyCRCENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+- `chemotherapyGITENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+- `chemotherapyGYNENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+- `chemotherapyHANENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+- `chemotherapyUGENG.json` — used only for the EN-enrichment pass, see report footer, not migrated as its own regimen.
+
+## Regimens requiring manual, code-level completion (status=incomplete)
+These files' *own* structured content migrated, but a companion drug (platinum agent, trastuzumab, bevacizumab, encorafenib...) is computed by bespoke Python logic in the legacy app that this automated migration could not safely reproduce without guessing at clinical intent. Each needs manual completion in the new system before clinical use:
+- `cbdca_capecitabine_trastu.json` (GIT) -> `cbdca-capecitabine-trastu`: Carboplatin (Calvert) and weight-based trastuzumab (8mg/kg loading / 6mg/kg maintenance) are hardcoded in ChemoThonGit.py (HER2+ gastric branch), not in this JSON. Only capecitabine migrated; carboplatin and trastuzumab need manual entry.
+- `cbdca_gem_biliary.json` (GIT) -> `cbdca-gem-biliary`: Carboplatin at a fixed AUC5 (not the usual user-selectable AUC 2-6) is hardcoded in ChemoThonGit.py ('Platina + Gemcitabin, žlčové cesty' branch), not in this JSON. Only gemcitabine migrated; carboplatin needs manual entry.
+- `cisplatin_gem_biliary.json` (GIT) -> `cisplatin-gem-biliary`: Cisplatin 25mg/m2 D1,8 (non-standard — lower dose, more frequent than the usual 80mg/m2 D1 pattern) is hardcoded in ChemoThonGit.py ('Platina + Gemcitabin, žlčové cesty' branch), not in this JSON. Only gemcitabine migrated; cisplatin needs manual entry.
+- `ddp_capecitabine_trastu.json` (GIT) -> `ddp-capecitabine-trastu`: Cisplatin 80mg/m2 and weight-based trastuzumab (8mg/kg loading / 6mg/kg maintenance) are hardcoded in ChemoThonGit.py (HER2+ gastric branch), not in this JSON. Only capecitabine migrated; cisplatin and trastuzumab need manual entry.
+- `encorafenib_cetuximab.json` (CRC) -> `encorafenib-cetuximab`: Cetuximab dose varies by schedule in the legacy app (400mg/m2 first admin / 250mg/m2 weekly / 500mg/m2 biweekly — ChemoThonCrc.py, 'Encorafenib + Cetuximab' branch) and encorafenib's own 300mg flat dose is hardcoded in Python, not in this JSON. Only the 400mg/m2 cetuximab variant migrated; schedule-dependent variants and encorafenib itself need manual entry.
+- `oxa_capecitabine_trastu.json` (GIT) -> `oxa-capecitabine-trastu`: Weight-based trastuzumab (8mg/kg loading / 6mg/kg maintenance, 'switch from cisplatin' variant) is hardcoded in ChemoThonGit.py (HER2+ gastric branch), not in this JSON. Oxaliplatin and capecitabine migrated; trastuzumab needs manual entry.
+- `tritipi_bev.json` (CRC) -> `tritipi-bev`: Bevacizumab 5mg/kg q2w is hardcoded in ChemoThonCrc.py ('SUNLIGHT' branch) and absent from this JSON entirely. Only trifluridine/tipiracil migrated; bevacizumab needs manual entry.
+
+## Programmatically synthesized platinum-agent combos
+These files are combined at runtime with cisplatin (chemo_utils.ChemoDDP) or carboplatin/Calvert (chemo_utils.ChemoCBDCA) in the legacy app. Both are simple, deterministic, shared functions (no clinical judgement varies by file), so the combination was reproduced automatically. Flagged here for spot-check, not because the transformation itself is in doubt:
+- `FLOT.json` (GIT) -> `flot`: + synthesized continuous-infusion 5-FU
+- `FOLFIRI.json` (CRC) -> `folfiri`: + synthesized continuous-infusion 5-FU
+- `FOLFIRINOX.json` (CRC) -> `folfirinox-crc`: + synthesized continuous-infusion 5-FU
+- `FOLFIRINOX.json` (GIT) -> `folfirinox-git`: + synthesized continuous-infusion 5-FU
+- `FOLFOX.json` (CRC) -> `folfox`: + synthesized continuous-infusion 5-FU
+- `NALIRIFOX.json` (GIT) -> `nalirifox`: + synthesized continuous-infusion 5-FU
+- `PEGdoxo30.json` (GYN) -> `cbdca-pegdoxo30-gyn`: + synthesized carboplatin (Calvert)
+- `atezolizumab_ep.json` (LNG) -> `cbdca-atezolizumab-ep-lng`: + synthesized carboplatin (Calvert)
+- `cbdca_taxol_beva_pembro_gyn.json` (GYN) -> `cbdca-taxol-beva-pembro-gyn`: + synthesized carboplatin (Calvert)
+- `etoposide.json` (LNG) -> `ddp-etoposide-lng`: + synthesized cisplatin 80mg/m2
+- `etoposide.json` (SNE) -> `cbdca-etoposide-sne`: + synthesized carboplatin (Calvert)
+- `gemcitabin4w.json` (URG) -> `cbdca-gemcitabin4w-urg`: + synthesized carboplatin (Calvert)
+- `gemcitabinCBDCA.json` (GYN) -> `cbdca-gemcitabin-gyn`: + synthesized carboplatin (Calvert)
+- `gemcitabinCBDCA.json` (LNG) -> `cbdca-gemcitabin-lng`: + synthesized carboplatin (Calvert)
+- `gemcitabinDDP.json` (LNG) -> `ddp-gemcitabin-lng`: + synthesized cisplatin 80mg/m2
+- `mtc5FU.json` (GIT) -> `mtc5fu`: + synthesized continuous-infusion 5-FU
+- `paclitaxel3weekly.json` (GYN) -> `cbdca-paclitaxel3weekly-gyn`: + synthesized carboplatin (Calvert)
+- `paclitaxel3weekly.json` (LNG) -> `cbdca-paclitaxel3weekly-lng`: + synthesized carboplatin (Calvert)
+- `paclitaxel3weekly.json` (SNE) -> `cbdca-paclitaxel3weekly-sne`: + synthesized carboplatin (Calvert)
+- `paclitaxel50weekly.json` (GIT) -> `cbdca-paclitaxel50weekly-cross-git`: + synthesized carboplatin (Calvert)
+- `paclitaxelweekly.json` (GYN) -> `cbdca-paclitaxelweekly-gyn`: + synthesized carboplatin (Calvert)
+- `peglipiri5FU.json` (GIT) -> `peglipiri5fu`: + synthesized continuous-infusion 5-FU
+- `pembrolizumab_carboplatin_paclitaxel_gyn.json` (GYN) -> `cbdca-pembro-paclitaxel-gyn`: + synthesized carboplatin (Calvert)
+- `pembrolizumab_cbdca_nab.json` (LNG) -> `cbdca-pembro-nab-lng`: + synthesized carboplatin (Calvert)
+- `pembrolizumab_pem_cbdca.json` (LNG) -> `cbdca-pembro-pem-lng`: + synthesized carboplatin (Calvert)
+- `pemetrexed.json` (LNG) -> `cbdca-pemetrexed-lng`: + synthesized carboplatin (Calvert)
+- `vinorelbine_cbdca_adj.json` (LNG) -> `cbdca-vinorelbine-adj-lng`: + synthesized carboplatin (Calvert)
+- `vinorelbine_ddp_adj.json` (LNG) -> `ddp-vinorelbine-adj-lng`: + synthesized cisplatin 80mg/m2
+
+## All migrated files -> regimen code
+- `1cetuximab.json` (CRC) -> `1cetuximab-crc`
+- `1cetuximab.json` (HAN) -> `1cetuximab-han`
+- `ABVD.json` (HEM) -> `abvd`
+- `AC.json` (BRS) -> `ac`
+- `BEP.json` (URG) -> `bep`
+- `BR.json` (HEM) -> `br`
+- `CCNU.json` (SNE) -> `ccnu`
+- `CHOP.json` (HEM) -> `chop`
+- `Capiri.json` (CRC) -> `capiri`
+- `Capox.json` (CRC) -> `capox`
+- `EC.json` (BRS) -> `ec`
+- `EOX.json` (GIT) -> `eox`
+- `FLOT.json` (GIT) -> `flot`
+- `FOLFIRI.json` (CRC) -> `folfiri`
+- `FOLFIRINOX.json` (CRC) -> `folfirinox-crc`
+- `FOLFIRINOX.json` (GIT) -> `folfirinox-git`
+- `FOLFOX.json` (CRC) -> `folfox`
+- `GDP.json` (HEM) -> `gdp`
+- `Gemox.json` (HEM) -> `gemox`
+- `MiXe.json` (CRC) -> `mixe`
+- `NALIRIFOX.json` (GIT) -> `nalirifox`
+- `PEGdoxo30.json` (GYN) -> `cbdca-pegdoxo30-gyn`
+- `RCHOP.json` (HEM) -> `rchop`
+- `RCVP.json` (HEM) -> `rcvp`
+- `RGemox.json` (HEM) -> `rgemox`
+- `RminiCHOP.json` (HEM) -> `rminichop`
+- `Sacgov.json` (BRS) -> `sacgov`
+- `TDM1.json` (BRS) -> `tdm1`
+- `TDx.json` (BRS) -> `tdx`
+- `abemaciclib.json` (BRS) -> `abemaciclib`
+- `atezolizumab_ep.json` (LNG) -> `cbdca-atezolizumab-ep-lng`
+- `bendamustin.json` (HEM) -> `bendamustin`
+- `bevacizumab2w.json` (CRC) -> `bevacizumab2w`
+- `bevacizumab3w.json` (CRC) -> `bevacizumab3w`
+- `bevacizumab3w15.json` (GYN) -> `bevacizumab3w15`
+- `bv_avd.json` (HEM) -> `bv-avd`
+- `cabazitaxel.json` (URG) -> `cabazitaxel`
+- `capecitabine.json` (BRS) -> `capecitabine-brs`
+- `capecitabine.json` (CRC) -> `capecitabine-crc`
+- `capecitabineX77.json` (BRS) -> `capecitabinex77`
+- `capivasertib.json` (BRS) -> `capivasertib`
+- `captem.json` (SNE) -> `captem`
+- `cbdca_capecitabine_trastu.json` (GIT) -> `cbdca-capecitabine-trastu`
+- `cbdca_gem_biliary.json` (GIT) -> `cbdca-gem-biliary`
+- `cbdca_taxol_beva_pembro_gyn.json` (GYN) -> `cbdca-taxol-beva-pembro-gyn`
+- `cetuximab2w500.json` (HAN) -> `cetuximab2w500`
+- `cisplatin_gem_biliary.json` (GIT) -> `cisplatin-gem-biliary`
+- `dacarbazine.json` (SNE) -> `dacarbazine`
+- `dacarbazine1000.json` (UNK) -> `dacarbazine1000`
+- `dd-AC.json` (BRS) -> `dd-ac`
+- `ddp_capecitabine_trastu.json` (GIT) -> `ddp-capecitabine-trastu`
+- `docetaxel.json` (UNK) -> `docetaxel`
+- `docetaxelbreast.json` (BRS) -> `docetaxelbreast`
+- `docetaxelprostate.json` (URG) -> `docetaxelprostate`
+- `doxorubicin.json` (SNE) -> `doxorubicin`
+- `durvalumab_pacific.json` (LNG) -> `durvalumab-pacific`
+- `elsecetuximab.json` (CRC) -> `elsecetuximab-crc`
+- `elsecetuximab.json` (HAN) -> `elsecetuximab-han`
+- `elsepertuzumab.json` (BRS) -> `elsepertuzumab`
+- `elsetrastupertu.json` (BRS) -> `elsetrastupertu`
+- `elsetrastuzumabiv.json` (BRS) -> `elsetrastuzumabiv`
+- `encorafenib_cetuximab.json` (CRC) -> `encorafenib-cetuximab`
+- `enfortumab_vedotin.json` (URG) -> `enfortumab-vedotin`
+- `epirubicinIFO.json` (UNK) -> `epirubicinifo`
+- `eribulin.json` (BRS) -> `eribulin`
+- `etoposide.json` (LNG) -> `ddp-etoposide-lng`
+- `etoposide.json` (SNE) -> `cbdca-etoposide-sne`
+- `everolimus_exemestane.json` (BRS) -> `everolimus-exemestane`
+- `firstpertuzumab.json` (BRS) -> `firstpertuzumab`
+- `firsttrastupertu.json` (BRS) -> `firsttrastupertu`
+- `firsttrastuzumabiv.json` (BRS) -> `firsttrastuzumabiv`
+- `flatabirateron.json` (URG) -> `flatabirateron`
+- `flatabirateronHSPC4w.json` (UNK) -> `flatabirateronhspc4w`
+- `flatapalutamide4w.json` (URG) -> `flatapalutamide4w`
+- `flatbleomycin.json` (URG) -> `flatbleomycin`
+- `flatdarolutamide3w.json` (URG) -> `flatdarolutamide3w`
+- `flatdarolutamide4w.json` (URG) -> `flatdarolutamide4w`
+- `flatdexametazon.json` (HEM) -> `flatdexametazon`
+- `flatenzalutamide4w.json` (URG) -> `flatenzalutamide4w`
+- `flatminivincristin.json` (HEM) -> `flatminivincristin`
+- `flatprednison3w.json` (URG) -> `flatprednison3w`
+- `flatprednison4w.json` (URG) -> `flatprednison4w`
+- `flatprednisonHSPC4w.json` (URG) -> `flatprednisonhspc4w`
+- `flatvincristin.json` (HEM) -> `flatvincristin`
+- `fruquitinib.json` (CRC) -> `fruquitinib`
+- `gemcap.json` (GIT) -> `gemcap`
+- `gemcitabin4w.json` (GIT) -> `gemcitabin4w-git`
+- `gemcitabin4w.json` (URG) -> `cbdca-gemcitabin4w-urg`
+- `gemcitabinCBDCA.json` (GYN) -> `cbdca-gemcitabin-gyn`
+- `gemcitabinCBDCA.json` (LNG) -> `cbdca-gemcitabin-lng`
+- `gemcitabinDDP.json` (LNG) -> `ddp-gemcitabin-lng`
+- `gemcitabine.json` (BRS) -> `gemcitabine`
+- `gemcitabine3.json` (UNK) -> `gemcitabine3`
+- `gemnabpcl.json` (GIT) -> `gemnabpcl`
+- `ifosfamid_high.json` (SNE) -> `ifosfamid-high`
+- `irinotecan.json` (CRC) -> `irinotecan`
+- `lenvatinib.json` (GYN) -> `lenvatinib`
+- `metotrexate.json` (HAN) -> `metotrexate`
+- `miniCHOP.json` (HEM) -> `minichop`
+- `mirvetuximab.json` (GYN) -> `mirvetuximab`
+- `mitoxantrone.json` (URG) -> `mitoxantrone`
+- `mtc5FU.json` (GIT) -> `mtc5fu`
+- `neratinib.json` (BRS) -> `neratinib`
+- `nivolumab_gastric.json` (GIT) -> `nivolumab-gastric`
+- `nivolumab_hnscc.json` (HAN) -> `nivolumab-hnscc`
+- `nivolumab_urothelial_adj.json` (URG) -> `nivolumab-urothelial-adj`
+- `olaparib.json` (BRS) -> `olaparib`
+- `olaparib_crpc.json` (URG) -> `olaparib-crpc`
+- `oxa_capecitabine_trastu.json` (GIT) -> `oxa-capecitabine-trastu`
+- `paclitaxel3weekly.json` (GYN) -> `cbdca-paclitaxel3weekly-gyn`
+- `paclitaxel3weekly.json` (LNG) -> `cbdca-paclitaxel3weekly-lng`
+- `paclitaxel3weekly.json` (SNE) -> `cbdca-paclitaxel3weekly-sne`
+- `paclitaxel3weeklyDDP.json` (GYN) -> `paclitaxel3weeklyddp`
+- `paclitaxel50weekly.json` (GIT) -> `cbdca-paclitaxel50weekly-cross-git`
+- `paclitaxelweekly.json` (BRS) -> `paclitaxelweekly-brs`
+- `paclitaxelweekly.json` (GIT) -> `paclitaxelweekly-git`
+- `paclitaxelweekly.json` (GYN) -> `cbdca-paclitaxelweekly-gyn`
+- `paclitaxelweekly.json` (HAN) -> `paclitaxelweekly-han`
+- `paclitaxelweekly.json` (SNE) -> `paclitaxelweekly-sne`
+- `paclitaxelweekly.json` (URG) -> `paclitaxelweekly-urg`
+- `palbociclib.json` (BRS) -> `palbociclib`
+- `panitumumab.json` (CRC) -> `panitumumab`
+- `pazopanib_sts.json` (SNE) -> `pazopanib-sts`
+- `pegdoxo.json` (BRS) -> `pegdoxo-brs`
+- `pegdoxo.json` (GYN) -> `pegdoxo-gyn`
+- `peglipiri5FU.json` (GIT) -> `peglipiri5fu`
+- `pembrolizumab.json` (UNK) -> `pembrolizumab`
+- `pembrolizumab_carboplatin_paclitaxel_gyn.json` (GYN) -> `cbdca-pembro-paclitaxel-gyn`
+- `pembrolizumab_cbdca_nab.json` (LNG) -> `cbdca-pembro-nab-lng`
+- `pembrolizumab_hnscc.json` (HAN) -> `pembrolizumab-hnscc`
+- `pembrolizumab_msiH.json` (CRC) -> `pembrolizumab-msih`
+- `pembrolizumab_pem_cbdca.json` (LNG) -> `cbdca-pembro-pem-lng`
+- `pemetrexed.json` (LNG) -> `cbdca-pemetrexed-lng`
+- `pola_rchp.json` (HEM) -> `pola-rchp`
+- `ramucirumab.json` (GIT) -> `ramucirumab`
+- `ramucirumab_paclitaxel.json` (GIT) -> `ramucirumab-paclitaxel`
+- `ribociclib.json` (BRS) -> `ribociclib`
+- `ribociclib400.json` (BRS) -> `ribociclib400`
+- `rituximab.json` (HEM) -> `rituximab`
+- `tdx_gastric.json` (GIT) -> `tdx-gastric`
+- `temozolomide150.json` (SNE) -> `temozolomide150`
+- `temozolomide200.json` (SNE) -> `temozolomide200`
+- `temozolomideRAT.json` (SNE) -> `temozolomiderat`
+- `topotecan.json` (GYN) -> `topotecan-gyn`
+- `topotecan.json` (LNG) -> `topotecan-lng`
+- `trabectedin.json` (SNE) -> `trabectedin`
+- `trastuzumabsc.json` (BRS) -> `trastuzumabsc`
+- `tritipi.json` (CRC) -> `tritipi`
+- `tritipi_bev.json` (CRC) -> `tritipi-bev`
+- `tucatinib.json` (BRS) -> `tucatinib`
+- `vinflunine.json` (URG) -> `vinflunine`
+- `vinflunine280.json` (URG) -> `vinflunine280`
+- `vinorelbine_cbdca_adj.json` (LNG) -> `cbdca-vinorelbine-adj-lng`
+- `vinorelbine_ddp_adj.json` (LNG) -> `ddp-vinorelbine-adj-lng`
+- `vinorelbinweekly.json` (BRS) -> `vinorelbinweekly`
+- `Immunotherapy.json` -> 26 regimens under domain IMM
+- ChemoThonHem.py (hardcoded, no JSON) -> 4 regimens (DHAP, R-DHAP, DA-EPOCH, DA-EPOCH-R)
+
+## Notes and caveats
+- FLOT.json (flot): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2600mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- FOLFIRI.json (folfiri): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- FOLFIRINOX.json (folfirinox-crc): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- FOLFIRINOX.json (folfirinox-git): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- FOLFOX.json (folfox): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- NALIRIFOX.json (nalirifox): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- PEGdoxo30.json (cbdca-pegdoxo30-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- atezolizumab_ep.json (cbdca-atezolizumab-ep-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- capecitabineX77.json: Dosage for capecitabine was the string '3000 mg' — parsed as flat 3000mg, verify.
+- capecitabineX77.json: instruction for capecitabine matched positionally (name lookup failed) — verify.
+- cbdca_taxol_beva_pembro_gyn.json (cbdca-taxol-beva-pembro-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- dacarbazine1000.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- docetaxel.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- elsetrastupertu.json: Dosage for pertuzumab/trastuzumab SC is an unparsed string '600/600' (likely a loading/maintenance combo dose) — left NULL, needs manual entry.
+- epirubicinIFO.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- etoposide.json (ddp-etoposide-lng): cisplatin 80mg/m2 dose line added programmatically — this file is combined with cisplatin via chemo_utils.ChemoDDP in the legacy app but cisplatin was not itself present in the JSON. Mechanical/deterministic synthesis (BSA*ddp_dose + standard vial-split) — verify against the live app before clinical use.
+- etoposide.json (cbdca-etoposide-sne): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- firsttrastupertu.json: Dosage for pertuzumab/trastuzumab SC is an unparsed string '1200/600' (likely a loading/maintenance combo dose) — left NULL, needs manual entry.
+- flatabirateronHSPC4w.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- gemcitabin4w.json (cbdca-gemcitabin4w-urg): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- gemcitabinCBDCA.json (cbdca-gemcitabin-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- gemcitabinCBDCA.json (cbdca-gemcitabin-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- gemcitabinDDP.json (ddp-gemcitabin-lng): cisplatin 80mg/m2 dose line added programmatically — this file is combined with cisplatin via chemo_utils.ChemoDDP in the legacy app but cisplatin was not itself present in the JSON. Mechanical/deterministic synthesis (BSA*ddp_dose + standard vial-split) — verify against the live app before clinical use.
+- gemcitabine3.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- mtc5FU.json (mtc5fu): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (1000mg/m2/D1-4) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- paclitaxel3weekly.json: instruction for paclitaxel matched positionally (name lookup failed) — verify.
+- paclitaxel3weekly.json (cbdca-paclitaxel3weekly-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- paclitaxel3weekly.json: instruction for paclitaxel matched positionally (name lookup failed) — verify.
+- paclitaxel3weekly.json (cbdca-paclitaxel3weekly-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- paclitaxel3weekly.json: instruction for paclitaxel matched positionally (name lookup failed) — verify.
+- paclitaxel3weekly.json (cbdca-paclitaxel3weekly-sne): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- paclitaxel3weeklyDDP.json: instruction for paclitaxel matched positionally (name lookup failed) — verify.
+- paclitaxel50weekly.json (cbdca-paclitaxel50weekly-cross-git): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- paclitaxelweekly.json (cbdca-paclitaxelweekly-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- peglipiri5FU.json (peglipiri5fu): continuous-infusion 5-fluorouracil added programmatically from chemo_utils.Chemo5FU (2400mg/m2/48 hodín then 1200mg/m2/24 hodín) — this dosing is entirely absent from the JSON itself (which only has the smaller bolus 5-FU dose). The legacy source prints these as two separate numbers with no further explanation of why they differ (FOLFOX.json's own _revision note mentions only the first number) — migrated as two explicit line items rather than guessing which is correct; please clinically reconcile.
+- pembrolizumab.json: not referenced by any ChemoThonXxx.py module found — migrated under domain=UNK, needs manual domain assignment.
+- pembrolizumab_carboplatin_paclitaxel_gyn.json (cbdca-pembro-paclitaxel-gyn): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- pembrolizumab_cbdca_nab.json (cbdca-pembro-nab-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- pembrolizumab_pem_cbdca.json (cbdca-pembro-pem-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- pemetrexed.json (cbdca-pemetrexed-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- temozolomideRAT.json: NC field is non-numeric free text ('pocas RAT kazdy'); cycle_length_days left NULL.
+- vinorelbine_cbdca_adj.json (cbdca-vinorelbine-adj-lng): carboplatin (Calvert formula) dose line added programmatically — this file is combined with carboplatin via chemo_utils.ChemoCBDCA in the legacy app but carboplatin was not itself present in the JSON; target AUC must be supplied at calculation time, not stored. Verify against the live app before clinical use.
+- vinorelbine_ddp_adj.json (ddp-vinorelbine-adj-lng): cisplatin 80mg/m2 dose line added programmatically — this file is combined with cisplatin via chemo_utils.ChemoDDP in the legacy app but cisplatin was not itself present in the JSON. Mechanical/deterministic synthesis (BSA*ddp_dose + standard vial-split) — verify against the live app before clinical use.
+- Immunotherapy.json 'Ipi 3mg/kg + Nivo 1mg/kg q3w × 4, potom Nivo 240mg q2w (melanóm, CheckMate-067)': dosage '3 mg/kg (ipi) + 1 mg/kg (nivo)' has 2 numeric component(s) (combo or unparsed) — migrated as status=incomplete, needs manual dose entry.
+- Immunotherapy.json 'Ipi 1mg/kg + Nivo 3mg/kg q3w × 4, potom Nivo 240mg q2w (NSCLC, CheckMate-227)': dosage '1 mg/kg (ipi) + 3 mg/kg (nivo)' has 2 numeric component(s) (combo or unparsed) — migrated as status=incomplete, needs manual dose entry.
+- Immunotherapy.json 'Ipi 1mg/kg q6w + Nivo 360mg q3w (NSCLC, CheckMate-9LA; rôzne indikácie)': dosage '1 mg/kg (ipi q6w) + 360 mg (nivo q3w, flat)' has 2 numeric component(s) (combo or unparsed) — migrated as status=incomplete, needs manual dose entry.
+- Immunotherapy.json 'Ipi 1mg/kg + Nivo 3mg/kg q3w (mRCC, CheckMate-214)': dosage '1 mg/kg (ipi) + 3 mg/kg (nivo)' has 2 numeric component(s) (combo or unparsed) — migrated as status=incomplete, needs manual dose entry.
+- DHAP, R-DHAP, DA-EPOCH and DA-EPOCH-R have no backing data/*.json file in the legacy app — they are fully hardcoded in ChemoThonHem.py (functions DHAP/RDHAP/DA_EPOCH). Hand-migrated directly from that source for this pass; please verify against the live app since no JSON file exists to diff against.
+- ribociclib400.json (BRS): heuristically linked as a dose-level variant of ribociclib.json based on filename pattern only — verify this is clinically correct.
+- vinflunine280.json (URG): heuristically linked as a dose-level variant of vinflunine.json based on filename pattern only — verify this is clinically correct.
+- EN enrichment overall: 15/75 aggregate entries matched an unambiguous regimen by drug-name-set and got name_en/instruction_en populated. Unmatched entries were left SK-only — the aggregate ENG files have their own schema drift (Inst vs Instruction, NC vs NextCycle vs nc, one file with no wrapper key) which made a fully automated 1:1 match unsafe; manual reconciliation recommended for the remainder.
+
+## Methodology
+- Domain assignment was derived by regex-scanning each ChemoThonXxx.py module's source for `"<file>.json"` literals (see `discover_file_domain_map`), not a hand-transcribed table — reproducible and auditable, but only as complete as the regex's literal-string matches; any file referenced only via a dynamically-built variable (not a string literal) would be missed and would fall back to domain=UNK.
+- Platinum-combo detection (CBDCA_COMBO / DDP_COMBO) was built from a targeted grep of `ChemoCBDCA(`/`ChemoDDP(` call sites across the 9 SK domain modules, not an exhaustive review of every `Chemo()`/`ChemoMass()` call site for the same filenames — it's possible a file used in a platinum combo in one domain is *also* used as a plain BSA regimen elsewhere without having been caught here; recommend a follow-up QA pass.
+- Drug-class tagging (for the ADC/immunotherapy/hormone/targeted cross-cutting filters) is a static keyword list against the drug's INN name, not a clinical classification — good enough for UI filtering, not to be relied on for anything clinical.
+- Dose-level sibling linking (e.g. ribociclib.json/ribociclib400.json) is a filename-pattern heuristic only, flagged per-instance above; verify each one.
+- English-language enrichment from the aggregate chemotherapy*ENG.json files matches by exact drug-name-set overlap only; ambiguous or unmatched entries were left SK-only rather than risk attaching the wrong translation to a regimen (counts above).
+- Out of scope, untouched: SurvivoThon/, MDMColorectal/, MDMGyn/, MDMHaematology/, MDMMamma/, MDMSarcomaNET/, NOUThon/ (separate products in the same repo) and dead/orphaned Python files (ChemoThon.py, Crc.py, GC_NOU.py, extensionless ChemoThonHan/ChemoThonSne, top-level pertuzumab.json).
